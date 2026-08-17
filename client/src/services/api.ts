@@ -1,0 +1,101 @@
+export type KycStatus = 'pending' | 'in_progress' | 'verified' | 'rejected'
+
+export interface AuthUser {
+  id: string
+  email: string
+  displayName: string
+  emailVerified: boolean
+  kycStatus: KycStatus
+  avatarUrl: string | null
+  authProviders: Array<'password' | 'google'>
+  createdAt: string
+}
+
+export interface SessionResponse {
+  token: string
+  user: AuthUser
+}
+
+export interface VerificationResponse {
+  requiresVerification: true
+  email: string
+  delivery?: 'smtp' | 'development'
+  debugCode?: string
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+    public readonly details: Record<string, unknown> = {},
+  ) {
+    super(message)
+  }
+}
+
+const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '')
+
+async function apiRequest<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const response = await fetch(`${apiBase}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  })
+
+  if (response.status === 204) return undefined as T
+
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>
+  if (!response.ok) {
+    throw new ApiError(
+      typeof data.error === 'string' ? data.error : 'Request failed',
+      response.status,
+      typeof data.code === 'string' ? data.code : undefined,
+      data,
+    )
+  }
+
+  return data as T
+}
+
+export const authApi = {
+  register(input: { displayName: string; email: string; password: string }) {
+    return apiRequest<VerificationResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+  login(input: { email: string; password: string }) {
+    return apiRequest<SessionResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+  verifyEmail(input: { email: string; code: string }) {
+    return apiRequest<SessionResponse>('/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+  resendOtp(email: string) {
+    return apiRequest<{ sent: true; debugCode?: string }>('/auth/resend-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+  google(idToken: string) {
+    return apiRequest<SessionResponse>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    })
+  },
+  me(token: string) {
+    return apiRequest<{ user: AuthUser }>('/auth/me', {}, token)
+  },
+  logout(token: string) {
+    return apiRequest<void>('/auth/logout', { method: 'POST' }, token)
+  },
+}

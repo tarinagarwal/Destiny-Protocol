@@ -14,6 +14,9 @@ coverage/
 *.log
 npm-debug.log*
 
+# Local databases and test artifacts
+server/data/
+
 # Editors and operating systems
 .idea/
 .vscode/
@@ -33,4 +36,3 @@ client/ios/App/Pods/
 client/ios/App/DerivedData/
 client/ios/App/App.xcworkspace/xcuserdata/
 client/ios/App/App.xcodeproj/xcuserdata/
-

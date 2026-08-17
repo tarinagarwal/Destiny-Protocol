@@ -1,22 +1,167 @@
 import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
+import { CheckCircle2, Download, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppLoading } from '@/components/app-loading'
+import { AuthScreen, type AuthMode } from '@/components/auth-screen'
+import { DestinyMark } from '@/components/destiny-mark'
+import { OnboardingGate } from '@/components/onboarding-gate'
+import { OtpScreen } from '@/components/otp-screen'
+import { Button } from '@/components/ui/button'
+import { ApiError, authApi, type AuthUser, type SessionResponse } from '@/services/api'
+import { clearSessionToken, getSessionToken, saveSessionToken } from '@/services/auth-storage'
+import { completeGoogleRedirect, signInWithGoogle, signOutFromGoogle } from '@/services/google-auth'
 import {
   AppUpdaterNative,
   findAvailableUpdate,
   type AvailableUpdate,
   type DownloadProgress,
-} from './services/appUpdater'
+} from '@/services/appUpdater'
 
+type Screen = 'booting' | 'auth' | 'otp' | 'onboarding' | 'app'
 type UpdatePhase = 'available' | 'downloading' | 'permission' | 'installing' | 'error'
 
+function messageFrom(error: unknown) {
+  if (error instanceof Error) return error.message
+  return 'Something went wrong. Please try again.'
+}
+
 function App() {
+  const [screen, setScreen] = useState<Screen>('booting')
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [sessionToken, setSessionToken] = useState<string | null>(null)
+  const [verificationEmail, setVerificationEmail] = useState('')
+  const [developmentCode, setDevelopmentCode] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null)
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null)
-  const [errorMessage, setErrorMessage] = useState('')
+  const [updateError, setUpdateError] = useState('')
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('available')
   const phaseRef = useRef<UpdatePhase>('available')
   const dismissedVersionRef = useRef<string | null>(null)
+
+  const routeSession = useCallback(async (session: SessionResponse) => {
+    await saveSessionToken(session.token)
+    setSessionToken(session.token)
+    setUser(session.user)
+    setAuthError('')
+    setScreen(session.user.kycStatus === 'verified' ? 'app' : 'onboarding')
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    const bootstrap = async () => {
+      try {
+        const googleResult = await completeGoogleRedirect()
+        if (googleResult?.idToken) {
+          const session = await authApi.google(googleResult.idToken)
+          if (active) await routeSession(session)
+          return
+        }
+
+        const token = await getSessionToken()
+        if (!token) {
+          if (active) setScreen('auth')
+          return
+        }
+
+        const { user: restoredUser } = await authApi.me(token)
+        if (!active) return
+        setSessionToken(token)
+        setUser(restoredUser)
+        setScreen(restoredUser.kycStatus === 'verified' ? 'app' : 'onboarding')
+      } catch (error) {
+        console.warn('Session restore failed', error)
+        await clearSessionToken().catch(() => undefined)
+        if (active) setScreen('auth')
+      }
+    }
+
+    void bootstrap()
+    return () => { active = false }
+  }, [routeSession])
+
+  const handleCredentials = async (
+    mode: AuthMode,
+    values: { displayName: string; email: string; password: string },
+  ) => {
+    setBusy(true)
+    setAuthError('')
+    try {
+      if (mode === 'signup') {
+        const result = await authApi.register(values)
+        setVerificationEmail(result.email)
+        setDevelopmentCode(result.debugCode)
+        setScreen('otp')
+      } else {
+        await routeSession(await authApi.login({ email: values.email, password: values.password }))
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'EMAIL_NOT_VERIFIED') {
+        setVerificationEmail(String(error.details.email ?? values.email))
+        setDevelopmentCode(typeof error.details.debugCode === 'string' ? error.details.debugCode : undefined)
+        setScreen('otp')
+      } else {
+        setAuthError(messageFrom(error))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleGoogle = async () => {
+    setBusy(true)
+    setAuthError('')
+    try {
+      const result = await signInWithGoogle()
+      if (result.idToken) await routeSession(await authApi.google(result.idToken))
+    } catch (error) {
+      setAuthError(messageFrom(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleVerify = async (code: string) => {
+    setBusy(true)
+    setAuthError('')
+    try {
+      await routeSession(await authApi.verifyEmail({ email: verificationEmail, code }))
+    } catch (error) {
+      setAuthError(messageFrom(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleResend = async () => {
+    setBusy(true)
+    setAuthError('')
+    try {
+      const result = await authApi.resendOtp(verificationEmail)
+      setDevelopmentCode(result.debugCode)
+    } catch (error) {
+      setAuthError(messageFrom(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    setBusy(true)
+    try {
+      if (sessionToken) await authApi.logout(sessionToken).catch(() => undefined)
+      await Promise.all([clearSessionToken(), signOutFromGoogle().catch(() => undefined)])
+      setSessionToken(null)
+      setUser(null)
+      setScreen('auth')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const changePhase = useCallback((phase: UpdatePhase) => {
     phaseRef.current = phase
@@ -24,15 +169,12 @@ function App() {
   }, [])
 
   const checkForUpdate = useCallback(async () => {
-    if (['downloading', 'permission', 'installing'].includes(phaseRef.current)) {
-      return
-    }
-
+    if (['downloading', 'permission', 'installing'].includes(phaseRef.current)) return
     try {
       const update = await findAvailableUpdate()
       if (update && update.version !== dismissedVersionRef.current) {
         setAvailableUpdate(update)
-        setErrorMessage('')
+        setUpdateError('')
         changePhase('available')
       }
     } catch (error) {
@@ -45,136 +187,103 @@ function App() {
       changePhase('installing')
       await AppUpdaterNative.installDownloadedUpdate()
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to open the Android installer.')
+      setUpdateError(messageFrom(error))
       changePhase('error')
     }
   }, [changePhase])
 
   useEffect(() => {
     void checkForUpdate()
-
     const appStateListener = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-      if (!isActive) {
-        return
-      }
-
+      if (!isActive) return
       if (phaseRef.current === 'permission') {
         void AppUpdaterNative.canInstallPackages().then(({ allowed }) => {
-          if (allowed) {
-            void installDownloadedUpdate()
-          }
+          if (allowed) void installDownloadedUpdate()
         })
         return
       }
-
       void checkForUpdate()
     })
-
-    const progressListener =
-      Capacitor.getPlatform() === 'android'
-        ? AppUpdaterNative.addListener('downloadProgress', setDownloadProgress)
-        : null
+    const progressListener = Capacitor.getPlatform() === 'android'
+      ? AppUpdaterNative.addListener('downloadProgress', setDownloadProgress)
+      : null
 
     return () => {
       void appStateListener.then((listener) => listener.remove())
-      if (progressListener) {
-        void progressListener.then((listener) => listener.remove())
-      }
+      if (progressListener) void progressListener.then((listener) => listener.remove())
     }
   }, [checkForUpdate, installDownloadedUpdate])
 
   const beginUpdate = async () => {
-    if (!availableUpdate) {
-      return
-    }
-
+    if (!availableUpdate) return
     try {
-      setErrorMessage('')
+      setUpdateError('')
       setDownloadProgress({ downloadedBytes: 0, percent: 0, totalBytes: availableUpdate.assetSize })
       changePhase('downloading')
       await AppUpdaterNative.downloadUpdate({ url: availableUpdate.downloadUrl })
-
       const { allowed } = await AppUpdaterNative.canInstallPackages()
       if (!allowed) {
         changePhase('permission')
         await AppUpdaterNative.requestInstallPermission()
         return
       }
-
       await installDownloadedUpdate()
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'The update could not be downloaded.')
+      setUpdateError(messageFrom(error))
       changePhase('error')
     }
   }
 
   const dismissUpdate = () => {
-    if (availableUpdate) {
-      dismissedVersionRef.current = availableUpdate.version
-    }
+    if (availableUpdate) dismissedVersionRef.current = availableUpdate.version
     setAvailableUpdate(null)
     setDownloadProgress(null)
-    setErrorMessage('')
+    setUpdateError('')
     changePhase('available')
   }
 
-  return (
-    <main className="app-shell">
-      <section className="placeholder" aria-labelledby="app-title">
-        <p className="eyebrow">Destiny Protocol</p>
-        <h1 id="app-title">Client scaffold ready.</h1>
-        <p>React, Vite, and Capacitor are wired for the product build.</p>
-      </section>
+  let content
+  if (screen === 'booting') {
+    content = <AppLoading />
+  } else if (screen === 'otp') {
+    content = <OtpScreen email={verificationEmail} busy={busy} error={authError} developmentCode={developmentCode} onBack={() => { setAuthError(''); setScreen('auth') }} onVerify={handleVerify} onResend={handleResend} />
+  } else if (screen === 'onboarding' && user) {
+    content = <OnboardingGate user={user} busy={busy} onLogout={handleLogout} />
+  } else if (screen === 'app' && user) {
+    content = (
+      <main className="unlocked-page">
+        <DestinyMark /><CheckCircle2 /><h1>Destiny unlocked</h1>
+        <p>Your verified app shell is ready for the next screens.</p>
+        <Button variant="outline" onClick={() => void handleLogout()}>Sign out</Button>
+      </main>
+    )
+  } else {
+    content = <AuthScreen busy={busy} error={authError} onCredentials={handleCredentials} onGoogle={handleGoogle} />
+  }
 
+  return (
+    <>
+      {content}
       {availableUpdate && (
         <div className="update-backdrop" role="presentation">
           <section className="update-dialog" role="dialog" aria-modal="true" aria-labelledby="update-title">
-            <div className="update-icon" aria-hidden="true">↑</div>
+            <div className="update-icon"><Download /></div>
             <p className="eyebrow">Update available</p>
             <h2 id="update-title">{availableUpdate.name}</h2>
             <p className="update-version">Version {availableUpdate.version}</p>
-
-            {updatePhase === 'available' && (
-              <p className="update-notes">{availableUpdate.notes.slice(0, 500)}</p>
-            )}
-
-            {updatePhase === 'downloading' && (
-              <div className="update-progress" aria-live="polite">
-                <div className="update-progress-track">
-                  <span style={{ width: `${downloadProgress?.percent || 0}%` }} />
-                </div>
-                <p>Downloading update… {downloadProgress?.percent || 0}%</p>
-              </div>
-            )}
-
-            {updatePhase === 'permission' && (
-              <p className="update-notes">
-                Allow Destiny Protocol to install updates, then return here. Installation will continue automatically.
-              </p>
-            )}
-
-            {updatePhase === 'installing' && (
-              <p className="update-notes">Opening the Android installer…</p>
-            )}
-
-            {updatePhase === 'error' && <p className="update-error">{errorMessage}</p>}
-
+            {updatePhase === 'available' && <p className="update-notes">{availableUpdate.notes.slice(0, 500)}</p>}
+            {updatePhase === 'downloading' && <div className="update-progress" aria-live="polite"><div className="update-progress-track"><span style={{ width: `${downloadProgress?.percent || 0}%` }} /></div><p>Downloading update… {downloadProgress?.percent || 0}%</p></div>}
+            {updatePhase === 'permission' && <p className="update-notes">Allow Destiny Protocol to install updates, then return here.</p>}
+            {updatePhase === 'installing' && <p className="update-notes">Opening the Android installer…</p>}
+            {updatePhase === 'error' && <p className="form-error">{updateError}</p>}
             <div className="update-actions">
-              {(updatePhase === 'available' || updatePhase === 'error') && (
-                <button className="button-secondary" type="button" onClick={dismissUpdate}>
-                  Later
-                </button>
-              )}
-              {(updatePhase === 'available' || updatePhase === 'error') && (
-                <button className="button-primary" type="button" onClick={() => void beginUpdate()}>
-                  {updatePhase === 'error' ? 'Try again' : 'Update now'}
-                </button>
-              )}
+              {(updatePhase === 'available' || updatePhase === 'error') && <Button variant="ghost" onClick={dismissUpdate}>Later</Button>}
+              {(updatePhase === 'available' || updatePhase === 'error') && <Button variant="destiny" onClick={() => void beginUpdate()}><ShieldCheck />{updatePhase === 'error' ? 'Try again' : 'Update now'}</Button>}
             </div>
           </section>
         </div>
       )}
-    </main>
+    </>
   )
 }
 
