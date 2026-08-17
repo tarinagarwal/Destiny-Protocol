@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Capacitor / Android
+client/android/.gradle/
+client/android/build/
+client/android/app/build/
+client/android/local.properties
+*.jks
+*.keystore
+
+# Capacitor / iOS
+client/ios/App/Pods/
+client/ios/App/DerivedData/
+client/ios/App/App.xcworkspace/xcuserdata/
+client/ios/App/App.xcodeproj/xcuserdata/
+
