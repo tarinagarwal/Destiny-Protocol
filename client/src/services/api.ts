@@ -34,7 +34,11 @@ export class ApiError extends Error {
   }
 }
 
-const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '')
+const defaultApiBase = import.meta.env.DEV
+  ? 'http://localhost:4000/api'
+  : 'https://destiny-protocol-api-526386645911.asia-south1.run.app/api'
+
+const apiBase = (import.meta.env.VITE_API_URL || defaultApiBase).replace(/\/$/, '')
 
 async function apiRequest<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {

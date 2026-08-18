@@ -44,6 +44,8 @@ npm run dev
 
 The API defaults to `http://localhost:4000`; its health endpoint is `GET /api/health`.
 
+The test API is deployed on Cloud Run at `https://destiny-protocol-api-526386645911.asia-south1.run.app`. Production client builds use this HTTPS endpoint by default, while Vite development continues to use the local API unless `VITE_API_URL` overrides it.
+
 ## Authentication flow
 
 Email signup creates a MongoDB user, hashes the password, records an `account_created` activity, and sends a six-digit OTP. A token is issued only after email verification. Email login and Google sign-in both return the same session shape. Capacitor stores the token in Android Keystore or iOS Keychain-backed secure storage.
