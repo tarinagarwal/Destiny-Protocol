@@ -31,7 +31,73 @@ export interface AuthUser {
   verifiedIdentity: VerifiedIdentity | null
   panStatus: PanStatus
   panVerification: PanVerification | null
+  walletAddress: string | null
+  preferences: {
+    language: 'en' | 'hi'
+    notifications: {
+      security: boolean
+      verification: boolean
+      activity: boolean
+    }
+  }
   createdAt: string
+}
+
+export type PropertyStatus = 'verified' | 'verifying'
+
+export interface PropertyRecord {
+  id: string
+  title: string
+  location: string
+  status: PropertyStatus
+  parcelId: string | null
+  area: string | null
+  classification: string | null
+  verificationNote: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type BeneficiaryRelationship = 'spouse' | 'child' | 'parent' | 'trustee'
+
+export interface BeneficiaryRecord {
+  id: string
+  name: string
+  relationship: BeneficiaryRelationship
+  walletAddress: string | null
+  email: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ActivityItem {
+  id: string
+  action: string
+  description: string
+  createdAt: string
+}
+
+export interface NotificationItem {
+  id: string
+  title: string
+  message: string
+  createdAt: string
+  type: 'verification'
+}
+
+export interface AppBootstrap {
+  user: AuthUser
+  portfolio: {
+    total: number
+    verified: number
+    verifying: number
+    protectionScore: number
+    capacity: number
+  }
+  properties: PropertyRecord[]
+  beneficiaries: BeneficiaryRecord[]
+  activities: ActivityItem[]
+  notifications: NotificationItem[]
 }
 
 export interface SessionResponse {
@@ -168,6 +234,51 @@ export const onboardingApi = {
     return apiRequest<{ status: 'verified'; user: AuthUser }>('/onboarding/pan/verify', {
       method: 'POST',
       body: JSON.stringify({ pan, consent: true }),
+    }, token)
+  },
+}
+
+export const appApi = {
+  bootstrap(token: string) {
+    return apiRequest<AppBootstrap>('/app/bootstrap', {}, token)
+  },
+  property(token: string, propertyId: string) {
+    return apiRequest<{ property: PropertyRecord }>(`/app/properties/${propertyId}`, {}, token)
+  },
+  addBeneficiary(token: string, input: {
+    name: string
+    relationship: BeneficiaryRelationship
+    walletAddress?: string
+    email?: string
+  }) {
+    return apiRequest<{ beneficiary: BeneficiaryRecord }>('/app/beneficiaries', {
+      method: 'POST', body: JSON.stringify(input),
+    }, token)
+  },
+  removeBeneficiary(token: string, beneficiaryId: string) {
+    return apiRequest<void>(`/app/beneficiaries/${beneficiaryId}`, { method: 'DELETE' }, token)
+  },
+  updatePreferences(token: string, input: {
+    language?: 'en' | 'hi'
+    notifications?: Partial<AuthUser['preferences']['notifications']>
+  }) {
+    return apiRequest<{ user: AuthUser }>('/app/preferences', {
+      method: 'PATCH', body: JSON.stringify(input),
+    }, token)
+  },
+  updateWallet(token: string, walletAddress: string | null) {
+    return apiRequest<{ user: AuthUser }>('/app/wallet', {
+      method: 'PUT', body: JSON.stringify({ walletAddress }),
+    }, token)
+  },
+  changePassword(token: string, currentPassword: string, newPassword: string) {
+    return apiRequest<void>('/app/password', {
+      method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }),
+    }, token)
+  },
+  submitSupport(token: string, subject: string, message: string) {
+    return apiRequest<{ requestId: string; status: 'open' }>('/app/support', {
+      method: 'POST', body: JSON.stringify({ subject, message }),
     }, token)
   },
 }

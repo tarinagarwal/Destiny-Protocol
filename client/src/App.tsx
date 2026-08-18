@@ -1,11 +1,11 @@
 import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
-import { CheckCircle2, Download, ShieldCheck } from 'lucide-react'
+import { Download, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppLoading } from '@/components/app-loading'
 import { AuthScreen, type AuthMode } from '@/components/auth-screen'
 import { ConsentScreen } from '@/components/consent-screen'
-import { DestinyMark } from '@/components/destiny-mark'
+import { DestinyAppShell } from '@/components/destiny-app-shell'
 import { OnboardingGate } from '@/components/onboarding-gate'
 import { OtpScreen } from '@/components/otp-screen'
 import { PanVerificationScreen } from '@/components/pan-verification-screen'
@@ -344,14 +344,8 @@ function App() {
     content = <VerifiedScreen identity={user.verifiedIdentity} onContinue={() => setScreen('pan')} />
   } else if (screen === 'pan' && user?.verifiedIdentity) {
     content = <PanVerificationScreen identity={user.verifiedIdentity} busy={busy} error={authError} onVerify={handlePanVerify} onLogout={handleLogout} />
-  } else if (screen === 'app' && user) {
-    content = (
-      <main className="unlocked-page">
-        <DestinyMark /><CheckCircle2 /><h1>Destiny unlocked</h1>
-        <p>Your verified app shell is ready for the next screens.</p>
-        <Button variant="outline" onClick={() => void handleLogout()}>Sign out</Button>
-      </main>
-    )
+  } else if (screen === 'app' && user && sessionToken) {
+    content = <DestinyAppShell token={sessionToken} user={user} onUserUpdate={setUser} onLogout={handleLogout} />
   } else {
     content = <AuthScreen busy={busy} error={authError} onCredentials={handleCredentials} onGoogle={handleGoogle} />
   }
