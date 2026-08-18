@@ -7,6 +7,7 @@ import { AuthScreen, type AuthMode } from '@/components/auth-screen'
 import { DestinyMark } from '@/components/destiny-mark'
 import { OnboardingGate } from '@/components/onboarding-gate'
 import { OtpScreen } from '@/components/otp-screen'
+import { WelcomeScreen } from '@/components/welcome-screen'
 import { Button } from '@/components/ui/button'
 import { ApiError, authApi, type AuthUser, type SessionResponse } from '@/services/api'
 import { clearSessionToken, getSessionToken, saveSessionToken } from '@/services/auth-storage'
@@ -18,7 +19,7 @@ import {
   type DownloadProgress,
 } from '@/services/appUpdater'
 
-type Screen = 'booting' | 'auth' | 'otp' | 'onboarding' | 'app'
+type Screen = 'booting' | 'auth' | 'otp' | 'welcome' | 'onboarding' | 'app'
 type UpdatePhase = 'available' | 'downloading' | 'permission' | 'installing' | 'error'
 
 function messageFrom(error: unknown) {
@@ -49,7 +50,7 @@ function App() {
     setSessionToken(session.token)
     setUser(session.user)
     setAuthError('')
-    setScreen(session.user.kycStatus === 'verified' ? 'app' : 'onboarding')
+    setScreen(session.user.kycStatus === 'verified' ? 'app' : 'welcome')
   }, [])
 
   useEffect(() => {
@@ -74,7 +75,7 @@ function App() {
         if (!active) return
         setSessionToken(token)
         setUser(restoredUser)
-        setScreen(restoredUser.kycStatus === 'verified' ? 'app' : 'onboarding')
+        setScreen(restoredUser.kycStatus === 'verified' ? 'app' : 'welcome')
       } catch (error) {
         console.warn('Session restore failed', error)
         await clearSessionToken().catch(() => undefined)
@@ -263,6 +264,8 @@ function App() {
     content = <AppLoading />
   } else if (screen === 'otp') {
     content = <OtpScreen email={verificationEmail} purpose={verificationPurpose} busy={busy} error={authError} developmentCode={developmentCode} onBack={() => { setAuthError(''); setScreen('auth') }} onVerify={handleVerify} onResend={handleResend} />
+  } else if (screen === 'welcome' && user) {
+    content = <WelcomeScreen displayName={user.displayName} busy={busy} onBegin={() => setScreen('onboarding')} onLogout={handleLogout} />
   } else if (screen === 'onboarding' && user) {
     content = <OnboardingGate user={user} busy={busy} onLogout={handleLogout} />
   } else if (screen === 'app' && user) {
