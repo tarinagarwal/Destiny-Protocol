@@ -41,6 +41,11 @@ export interface PanVerificationEvidence {
   verifiedAt: Date
 }
 
+export interface UserPreferences {
+  language: 'en' | 'hi'
+  notifications: { security: boolean; verification: boolean; activity: boolean }
+}
+
 export interface UserRecord {
   email: string
   displayName: string
@@ -55,6 +60,8 @@ export interface UserRecord {
   verifiedIdentity: VerifiedIdentity | null
   panStatus: PanStatus
   panVerification: PanVerificationEvidence | null
+  walletAddress: string | null
+  preferences: UserPreferences
   createdAt: Date
   updatedAt: Date
 }
@@ -108,6 +115,18 @@ const panVerificationSchema = new Schema<PanVerificationEvidence>(
   { _id: false, versionKey: false },
 )
 
+const userPreferencesSchema = new Schema<UserPreferences>(
+  {
+    language: { type: String, enum: ['en', 'hi'], required: true, default: 'en' },
+    notifications: {
+      security: { type: Boolean, required: true, default: true },
+      verification: { type: Boolean, required: true, default: true },
+      activity: { type: Boolean, required: true, default: true },
+    },
+  },
+  { _id: false, versionKey: false },
+)
+
 const userSchema = new Schema<UserRecord>(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
@@ -127,6 +146,8 @@ const userSchema = new Schema<UserRecord>(
     verifiedIdentity: { type: verifiedIdentitySchema, default: null },
     panStatus: { type: String, enum: panStatuses, required: true, default: 'pending' },
     panVerification: { type: panVerificationSchema, default: null },
+    walletAddress: { type: String, default: null, trim: true, maxlength: 128 },
+    preferences: { type: userPreferencesSchema, default: () => ({}) },
   },
   { timestamps: true, versionKey: false },
 )
@@ -168,6 +189,15 @@ export function toPublicUser(user: UserDocument) {
           verifiedAt: user.panVerification.verifiedAt.toISOString(),
         }
       : null,
+    walletAddress: user.walletAddress ?? null,
+    preferences: {
+      language: user.preferences?.language ?? 'en',
+      notifications: {
+        security: user.preferences?.notifications?.security ?? true,
+        verification: user.preferences?.notifications?.verification ?? true,
+        activity: user.preferences?.notifications?.activity ?? true,
+      },
+    },
     createdAt: user.createdAt.toISOString(),
   }
 }

@@ -12,6 +12,12 @@ export const activityActions = [
   'identity_verified',
   'pan_verified',
   'pan_verification_failed',
+  'beneficiary_added',
+  'beneficiary_removed',
+  'wallet_updated',
+  'preferences_updated',
+  'password_changed',
+  'support_requested',
   'logout',
 ] as const
 
