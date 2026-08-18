@@ -8,6 +8,7 @@ import { ConsentScreen } from '@/components/consent-screen'
 import { DestinyMark } from '@/components/destiny-mark'
 import { OnboardingGate } from '@/components/onboarding-gate'
 import { OtpScreen } from '@/components/otp-screen'
+import { VerifiedScreen } from '@/components/verified-screen'
 import { WelcomeScreen } from '@/components/welcome-screen'
 import { Button } from '@/components/ui/button'
 import { ApiError, authApi, onboardingApi, type AuthUser, type SessionResponse } from '@/services/api'
@@ -20,7 +21,7 @@ import {
   type DownloadProgress,
 } from '@/services/appUpdater'
 
-type Screen = 'booting' | 'auth' | 'otp' | 'welcome' | 'consent' | 'digilocker' | 'app'
+type Screen = 'booting' | 'auth' | 'otp' | 'welcome' | 'consent' | 'digilocker' | 'verified' | 'app'
 type UpdatePhase = 'available' | 'downloading' | 'permission' | 'installing' | 'error'
 
 function messageFrom(error: unknown) {
@@ -201,6 +202,37 @@ function App() {
     }
   }
 
+  const handleDigiLockerStart = useCallback(async () => {
+    if (!sessionToken) throw new Error('Your session expired. Please sign in again.')
+    setBusy(true)
+    setAuthError('')
+    try {
+      const result = await onboardingApi.startDigiLocker(sessionToken)
+      setUser(result.user)
+      if (result.status === 'verified') setScreen('verified')
+      return { status: result.status, ...(result.authorizationUrl ? { authorizationUrl: result.authorizationUrl } : {}) }
+    } catch (error) {
+      setAuthError(messageFrom(error))
+      throw error
+    } finally {
+      setBusy(false)
+    }
+  }, [sessionToken])
+
+  const handleDigiLockerCheck = useCallback(async () => {
+    if (!sessionToken) throw new Error('Your session expired. Please sign in again.')
+    setAuthError('')
+    try {
+      const result = await onboardingApi.checkDigiLocker(sessionToken)
+      setUser(result.user)
+      if (result.status === 'verified') setScreen('verified')
+      return result.status
+    } catch (error) {
+      setAuthError(messageFrom(error))
+      throw error
+    }
+  }, [sessionToken])
+
   const changePhase = useCallback((phase: UpdatePhase) => {
     phaseRef.current = phase
     setUpdatePhase(phase)
@@ -290,7 +322,9 @@ function App() {
   } else if (screen === 'consent' && user) {
     content = <ConsentScreen busy={busy} error={authError} onBack={() => { setAuthError(''); setScreen('welcome') }} onAccept={handleConsent} />
   } else if (screen === 'digilocker' && user) {
-    content = <OnboardingGate user={user} busy={busy} onLogout={handleLogout} />
+    content = <OnboardingGate user={user} busy={busy} error={authError} onStart={handleDigiLockerStart} onCheck={handleDigiLockerCheck} onLogout={handleLogout} />
+  } else if (screen === 'verified' && user?.verifiedIdentity) {
+    content = <VerifiedScreen identity={user.verifiedIdentity} onContinue={() => setScreen('app')} />
   } else if (screen === 'app' && user) {
     content = (
       <main className="unlocked-page">

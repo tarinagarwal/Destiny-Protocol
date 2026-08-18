@@ -1,5 +1,13 @@
 export type KycStatus = 'pending' | 'in_progress' | 'verified' | 'rejected'
 
+export interface VerifiedIdentity {
+  legalName: string
+  dateOfBirth: string
+  address: string
+  aadhaarLast4: string
+  verifiedAt: string
+}
+
 export interface AuthUser {
   id: string
   email: string
@@ -9,6 +17,7 @@ export interface AuthUser {
   avatarUrl: string | null
   authProviders: Array<'password' | 'google'>
   consent: { version: string; acceptedAt: string } | null
+  verifiedIdentity: VerifiedIdentity | null
   createdAt: string
 }
 
@@ -127,5 +136,19 @@ export const onboardingApi = {
       method: 'POST',
       body: JSON.stringify({ version: CONSENT_VERSION }),
     }, token)
+  },
+  startDigiLocker(token: string) {
+    return apiRequest<{
+      status: 'created' | 'verified'
+      authorizationUrl?: string
+      user: AuthUser
+    }>('/onboarding/digilocker/session', { method: 'POST' }, token)
+  },
+  checkDigiLocker(token: string) {
+    return apiRequest<{
+      status: 'idle' | 'processing' | 'failed' | 'verified'
+      retryable?: boolean
+      user: AuthUser
+    }>('/onboarding/digilocker/status', {}, token)
   },
 }

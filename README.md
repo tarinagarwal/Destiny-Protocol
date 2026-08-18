@@ -20,7 +20,7 @@ Copy-Item server/.env.example server/.env
 Copy-Item client/.env.example client/.env
 ```
 
-The server requires `MONGODB_URI` and a production-safe `JWT_SECRET`. SMTP is already wired for email OTP; add the SMTP values when credentials are available. Without SMTP, development mode returns the OTP in the API response so the flow remains testable.
+The server requires `MONGODB_URI` and a production-safe `JWT_SECRET`. SMTP is already wired for email OTP; add the SMTP values when credentials are available. Without SMTP, development mode returns the OTP in the API response so the flow remains testable. DigiLocker uses Sandbox.co.in through `SANDBOX_API_KEY` and `SANDBOX_API_SECRET`; configure the public HTTPS return route with `DIGILOCKER_REDIRECT_URL`.
 
 Google sign-in uses the same Web OAuth client ID in `server/.env` as `GOOGLE_CLIENT_ID` and in `client/.env` as `VITE_GOOGLE_CLIENT_ID`. In Google Cloud project `destiny-protocol-2026`, create:
 
@@ -51,6 +51,8 @@ The test API is deployed on Cloud Run at `https://destiny-protocol-api-526386645
 Email signup creates a MongoDB user, hashes the password, records an `account_created` activity, and sends a six-digit OTP. Password sign-in also requires a fresh, password-bound email OTP before the server issues a token. Capacitor stores the token in Android Keystore or iOS Keychain-backed secure storage.
 
 Pending users first see a data-free Welcome screen, followed by the versioned DPDP consent notice. Acceptance is stored on the MongoDB user with the server timestamp, request IP, user agent, and notice version, plus a separate `consent_accepted` activity event. Returning users with saved consent resume directly at the DigiLocker stage.
+
+DigiLocker verification is initiated exclusively by the server. Destiny opens the provider authorization URL in Capacitor's in-app browser, receives the HTTPS return, and resumes through the `destiny://kyc/complete` deep link. The server owns the provider session, fetches the consented Aadhaar XML only after success, persists only legal name, birth date, address, and the last four Aadhaar digits, then discards the source document. A separate `identity_verified` activity event records completion without putting Aadhaar data in the audit log.
 
 Every protected application route passes through the server KYC guard. Until `kycStatus` is `verified`, the client shows mandatory onboarding and the API returns `KYC_REQUIRED` for gated routes.
 

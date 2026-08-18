@@ -34,8 +34,15 @@ const envSchema = z.object({
   SMTP_USER: optionalString,
   SMTP_PASS: optionalString,
   EMAIL_FROM: optionalString,
+  API_KEY: optionalString,
+  API_SECRET: optionalString,
   SANDBOX_API_KEY: optionalString,
   SANDBOX_API_SECRET: optionalString,
+  DIGILOCKER_REDIRECT_URL: z
+    .string()
+    .url()
+    .default('https://destiny-protocol-api-526386645911.asia-south1.run.app/api/onboarding/digilocker/return'),
+  DESTINY_APP_DEEP_LINK: z.string().regex(/^destiny:\/\/[a-z0-9/_-]+$/i).default('destiny://kyc/complete'),
 })
 
 export const env = envSchema.superRefine((value, context) => {
@@ -49,3 +56,5 @@ export const env = envSchema.superRefine((value, context) => {
 }).parse(process.env)
 
 export const clientOrigins = env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim())
+export const sandboxApiKey = env.SANDBOX_API_KEY ?? env.API_KEY
+export const sandboxApiSecret = env.SANDBOX_API_SECRET ?? env.API_SECRET
