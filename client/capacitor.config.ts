@@ -12,10 +12,9 @@ const config: CapacitorConfig = {
       resize: 'body',
     },
     StatusBar: {
-      style: 'DARK',
+      style: 'LIGHT',
     },
   },
 }
 
 export default config
-
