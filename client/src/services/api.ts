@@ -18,7 +18,9 @@ export interface SessionResponse {
 
 export interface VerificationResponse {
   requiresVerification: true
+  purpose?: 'verify_email' | 'login'
   email: string
+  challengeId?: string
   delivery?: 'smtp' | 'development'
   debugCode?: string
 }
@@ -73,7 +75,7 @@ export const authApi = {
     })
   },
   login(input: { email: string; password: string }) {
-    return apiRequest<SessionResponse>('/auth/login', {
+    return apiRequest<VerificationResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(input),
     })
@@ -84,10 +86,22 @@ export const authApi = {
       body: JSON.stringify(input),
     })
   },
+  verifyLogin(input: { email: string; challengeId: string; code: string }) {
+    return apiRequest<SessionResponse>('/auth/verify-login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
   resendOtp(email: string) {
     return apiRequest<{ sent: true; debugCode?: string }>('/auth/resend-otp', {
       method: 'POST',
       body: JSON.stringify({ email }),
+    })
+  },
+  resendLoginOtp(email: string, challengeId: string) {
+    return apiRequest<{ sent: true; debugCode?: string }>('/auth/resend-login-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, challengeId }),
     })
   },
   google(idToken: string) {

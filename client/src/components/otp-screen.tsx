@@ -6,6 +6,7 @@ import { DestinyMark } from './destiny-mark'
 
 interface OtpScreenProps {
   email: string
+  purpose: 'verify_email' | 'login'
   busy: boolean
   error: string
   developmentCode?: string
@@ -14,7 +15,7 @@ interface OtpScreenProps {
   onResend: () => Promise<void>
 }
 
-export function OtpScreen({ email, busy, error, developmentCode, onBack, onVerify, onResend }: OtpScreenProps) {
+export function OtpScreen({ email, purpose, busy, error, developmentCode, onBack, onVerify, onResend }: OtpScreenProps) {
   const [code, setCode] = useState(developmentCode ?? '')
 
   const submit = (event: FormEvent) => {
@@ -29,9 +30,9 @@ export function OtpScreen({ email, busy, error, developmentCode, onBack, onVerif
         <DestinyMark compact />
         <div className="otp-icon"><MailCheck /></div>
         <div className="auth-heading otp-heading">
-          <p className="eyebrow">Email verification</p>
-          <h1 id="otp-title">Enter your secure code</h1>
-          <p>We sent a six-digit code to <strong>{email}</strong>.</p>
+          <p className="eyebrow">{purpose === 'login' ? 'Two-step sign-in' : 'Email verification'}</p>
+          <h1 id="otp-title">{purpose === 'login' ? 'Confirm it’s really you' : 'Enter your secure code'}</h1>
+          <p>We sent a six-digit {purpose === 'login' ? 'sign-in ' : ''}code to <strong>{email}</strong>.</p>
         </div>
 
         <form className="otp-form" onSubmit={submit}>

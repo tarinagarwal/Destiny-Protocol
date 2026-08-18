@@ -7,7 +7,13 @@ import { env } from '../config/env.js'
 import { requireAuth } from '../middleware/auth.js'
 import { User, toPublicUser } from '../models/user.js'
 import { recordActivity } from '../services/activity.js'
-import { consumeEmailVerificationOtp, issueEmailVerificationOtp } from '../services/otp.js'
+import {
+  consumeEmailVerificationOtp,
+  consumeLoginOtp,
+  issueEmailVerificationOtp,
+  issueLoginOtp,
+  reissueLoginOtp,
+} from '../services/otp.js'
 import { createSessionToken } from '../services/tokens.js'
 
 export const authRouter = Router()
@@ -40,6 +46,10 @@ const registerSchema = credentialsSchema.extend({
 const verificationSchema = z.object({
   email: z.string().trim().email().transform((value) => value.toLowerCase()),
   code: z.string().regex(/^\d{6}$/, 'Enter the six-digit verification code'),
+})
+
+const loginVerificationSchema = verificationSchema.extend({
+  challengeId: z.string().uuid(),
 })
 
 function sessionResponse(user: Parameters<typeof toPublicUser>[0], token: string) {
@@ -95,17 +105,15 @@ authRouter.post('/verify-email', otpLimiter, async (request, response) => {
     return
   }
 
-  if (!user.emailVerified) {
-    const valid = await consumeEmailVerificationOtp(user._id.toString(), input.code)
-    if (!valid) {
-      response.status(400).json({ error: 'Invalid or expired verification code', code: 'INVALID_OTP' })
-      return
-    }
-
-    user.emailVerified = true
-    await user.save()
-    await recordActivity(user._id.toString(), 'email_verified', 'Email address verified')
+  const valid = await consumeEmailVerificationOtp(user._id.toString(), input.code)
+  if (!valid) {
+    response.status(400).json({ error: 'Invalid or expired verification code', code: 'INVALID_OTP' })
+    return
   }
+
+  user.emailVerified = true
+  await user.save()
+  await recordActivity(user._id.toString(), 'email_verified', 'Email address verified')
 
   const token = await createSessionToken(user._id.toString(), user.email)
   response.json(sessionResponse(user, token))
@@ -151,9 +159,54 @@ authRouter.post('/login', async (request, response) => {
     return
   }
 
-  await recordActivity(user._id.toString(), 'login_password', 'Signed in with email and password')
+  const delivery = await issueLoginOtp(user._id.toString(), user.email, user.displayName)
+  response.json({
+    requiresVerification: true,
+    purpose: 'login',
+    email: user.email,
+    ...delivery,
+  })
+})
+
+authRouter.post('/verify-login', otpLimiter, async (request, response) => {
+  const input = loginVerificationSchema.parse(request.body)
+  const user = await User.findOne({ email: input.email })
+
+  if (!user || !user.emailVerified) {
+    response.status(400).json({ error: 'Invalid or expired sign-in code', code: 'INVALID_OTP' })
+    return
+  }
+
+  const valid = await consumeLoginOtp(user._id.toString(), input.challengeId, input.code)
+  if (!valid) {
+    response.status(400).json({ error: 'Invalid or expired sign-in code', code: 'INVALID_OTP' })
+    return
+  }
+
+  await recordActivity(user._id.toString(), 'login_password', 'Signed in with password and email OTP')
   const token = await createSessionToken(user._id.toString(), user.email)
   response.json(sessionResponse(user, token))
+})
+
+authRouter.post('/resend-login-otp', otpLimiter, async (request, response) => {
+  const input = z.object({
+    email: z.string().trim().email().transform((value) => value.toLowerCase()),
+    challengeId: z.string().uuid(),
+  }).parse(request.body)
+  const user = await User.findOne({ email: input.email })
+
+  if (!user || !user.emailVerified) {
+    response.json({ sent: true })
+    return
+  }
+
+  const delivery = await reissueLoginOtp(
+    user._id.toString(),
+    user.email,
+    user.displayName,
+    input.challengeId,
+  )
+  response.json({ sent: true, ...delivery })
 })
 
 authRouter.post('/google', async (request, response) => {

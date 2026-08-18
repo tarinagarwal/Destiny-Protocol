@@ -31,6 +31,8 @@ function App() {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [sessionToken, setSessionToken] = useState<string | null>(null)
   const [verificationEmail, setVerificationEmail] = useState('')
+  const [verificationPurpose, setVerificationPurpose] = useState<'verify_email' | 'login'>('verify_email')
+  const [loginChallengeId, setLoginChallengeId] = useState('')
   const [developmentCode, setDevelopmentCode] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [authError, setAuthError] = useState('')
@@ -94,14 +96,23 @@ function App() {
       if (mode === 'signup') {
         const result = await authApi.register(values)
         setVerificationEmail(result.email)
+        setVerificationPurpose('verify_email')
         setDevelopmentCode(result.debugCode)
         setScreen('otp')
       } else {
-        await routeSession(await authApi.login({ email: values.email, password: values.password }))
+        const result = await authApi.login({ email: values.email, password: values.password })
+        if (!result.challengeId) throw new Error('The server did not create a sign-in challenge.')
+        setVerificationEmail(result.email)
+        setVerificationPurpose('login')
+        setLoginChallengeId(result.challengeId)
+        setDevelopmentCode(result.debugCode)
+        setScreen('otp')
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === 'EMAIL_NOT_VERIFIED') {
         setVerificationEmail(String(error.details.email ?? values.email))
+        setVerificationPurpose('verify_email')
+        setLoginChallengeId('')
         setDevelopmentCode(typeof error.details.debugCode === 'string' ? error.details.debugCode : undefined)
         setScreen('otp')
       } else {
@@ -129,7 +140,10 @@ function App() {
     setBusy(true)
     setAuthError('')
     try {
-      await routeSession(await authApi.verifyEmail({ email: verificationEmail, code }))
+      const session = verificationPurpose === 'login'
+        ? await authApi.verifyLogin({ email: verificationEmail, challengeId: loginChallengeId, code })
+        : await authApi.verifyEmail({ email: verificationEmail, code })
+      await routeSession(session)
     } catch (error) {
       setAuthError(messageFrom(error))
     } finally {
@@ -141,7 +155,9 @@ function App() {
     setBusy(true)
     setAuthError('')
     try {
-      const result = await authApi.resendOtp(verificationEmail)
+      const result = verificationPurpose === 'login'
+        ? await authApi.resendLoginOtp(verificationEmail, loginChallengeId)
+        : await authApi.resendOtp(verificationEmail)
       setDevelopmentCode(result.debugCode)
     } catch (error) {
       setAuthError(messageFrom(error))
@@ -246,7 +262,7 @@ function App() {
   if (screen === 'booting') {
     content = <AppLoading />
   } else if (screen === 'otp') {
-    content = <OtpScreen email={verificationEmail} busy={busy} error={authError} developmentCode={developmentCode} onBack={() => { setAuthError(''); setScreen('auth') }} onVerify={handleVerify} onResend={handleResend} />
+    content = <OtpScreen email={verificationEmail} purpose={verificationPurpose} busy={busy} error={authError} developmentCode={developmentCode} onBack={() => { setAuthError(''); setScreen('auth') }} onVerify={handleVerify} onResend={handleResend} />
   } else if (screen === 'onboarding' && user) {
     content = <OnboardingGate user={user} busy={busy} onLogout={handleLogout} />
   } else if (screen === 'app' && user) {
