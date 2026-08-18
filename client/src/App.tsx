@@ -4,12 +4,13 @@ import { CheckCircle2, Download, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppLoading } from '@/components/app-loading'
 import { AuthScreen, type AuthMode } from '@/components/auth-screen'
+import { ConsentScreen } from '@/components/consent-screen'
 import { DestinyMark } from '@/components/destiny-mark'
 import { OnboardingGate } from '@/components/onboarding-gate'
 import { OtpScreen } from '@/components/otp-screen'
 import { WelcomeScreen } from '@/components/welcome-screen'
 import { Button } from '@/components/ui/button'
-import { ApiError, authApi, type AuthUser, type SessionResponse } from '@/services/api'
+import { ApiError, authApi, onboardingApi, type AuthUser, type SessionResponse } from '@/services/api'
 import { clearSessionToken, getSessionToken, saveSessionToken } from '@/services/auth-storage'
 import { completeGoogleRedirect, signInWithGoogle, signOutFromGoogle } from '@/services/google-auth'
 import {
@@ -19,12 +20,17 @@ import {
   type DownloadProgress,
 } from '@/services/appUpdater'
 
-type Screen = 'booting' | 'auth' | 'otp' | 'welcome' | 'onboarding' | 'app'
+type Screen = 'booting' | 'auth' | 'otp' | 'welcome' | 'consent' | 'digilocker' | 'app'
 type UpdatePhase = 'available' | 'downloading' | 'permission' | 'installing' | 'error'
 
 function messageFrom(error: unknown) {
   if (error instanceof Error) return error.message
   return 'Something went wrong. Please try again.'
+}
+
+function screenForUser(user: AuthUser): Screen {
+  if (user.kycStatus === 'verified') return 'app'
+  return user.consent ? 'digilocker' : 'welcome'
 }
 
 function App() {
@@ -50,7 +56,7 @@ function App() {
     setSessionToken(session.token)
     setUser(session.user)
     setAuthError('')
-    setScreen(session.user.kycStatus === 'verified' ? 'app' : 'welcome')
+    setScreen(screenForUser(session.user))
   }, [])
 
   useEffect(() => {
@@ -75,7 +81,7 @@ function App() {
         if (!active) return
         setSessionToken(token)
         setUser(restoredUser)
-        setScreen(restoredUser.kycStatus === 'verified' ? 'app' : 'welcome')
+        setScreen(screenForUser(restoredUser))
       } catch (error) {
         console.warn('Session restore failed', error)
         await clearSessionToken().catch(() => undefined)
@@ -180,6 +186,21 @@ function App() {
     }
   }
 
+  const handleConsent = async () => {
+    if (!sessionToken) return
+    setBusy(true)
+    setAuthError('')
+    try {
+      const result = await onboardingApi.acceptConsent(sessionToken)
+      setUser(result.user)
+      setScreen('digilocker')
+    } catch (error) {
+      setAuthError(messageFrom(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const changePhase = useCallback((phase: UpdatePhase) => {
     phaseRef.current = phase
     setUpdatePhase(phase)
@@ -265,8 +286,10 @@ function App() {
   } else if (screen === 'otp') {
     content = <OtpScreen email={verificationEmail} purpose={verificationPurpose} busy={busy} error={authError} developmentCode={developmentCode} onBack={() => { setAuthError(''); setScreen('auth') }} onVerify={handleVerify} onResend={handleResend} />
   } else if (screen === 'welcome' && user) {
-    content = <WelcomeScreen displayName={user.displayName} busy={busy} onBegin={() => setScreen('onboarding')} onLogout={handleLogout} />
-  } else if (screen === 'onboarding' && user) {
+    content = <WelcomeScreen displayName={user.displayName} busy={busy} onBegin={() => { setAuthError(''); setScreen('consent') }} onLogout={handleLogout} />
+  } else if (screen === 'consent' && user) {
+    content = <ConsentScreen busy={busy} error={authError} onBack={() => { setAuthError(''); setScreen('welcome') }} onAccept={handleConsent} />
+  } else if (screen === 'digilocker' && user) {
     content = <OnboardingGate user={user} busy={busy} onLogout={handleLogout} />
   } else if (screen === 'app' && user) {
     content = (

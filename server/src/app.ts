@@ -6,6 +6,7 @@ import { clientOrigins } from './config/env.js'
 import { errorHandler } from './middleware/error-handler.js'
 import { authRouter } from './routes/auth.js'
 import { healthRouter } from './routes/health.js'
+import { onboardingRouter } from './routes/onboarding.js'
 import { protectedAppRouter } from './routes/protected-app.js'
 
 export const app = express()
@@ -34,6 +35,7 @@ app.use(
 
 app.use('/api/health', healthRouter)
 app.use('/api/auth', authRouter)
+app.use('/api/onboarding', onboardingRouter)
 app.use('/api/app', protectedAppRouter)
 
 app.use((_request, response) => {

@@ -48,7 +48,9 @@ The test API is deployed on Cloud Run at `https://destiny-protocol-api-526386645
 
 ## Authentication flow
 
-Email signup creates a MongoDB user, hashes the password, records an `account_created` activity, and sends a six-digit OTP. A token is issued only after email verification. Email login and Google sign-in both return the same session shape. Capacitor stores the token in Android Keystore or iOS Keychain-backed secure storage.
+Email signup creates a MongoDB user, hashes the password, records an `account_created` activity, and sends a six-digit OTP. Password sign-in also requires a fresh, password-bound email OTP before the server issues a token. Capacitor stores the token in Android Keystore or iOS Keychain-backed secure storage.
+
+Pending users first see a data-free Welcome screen, followed by the versioned DPDP consent notice. Acceptance is stored on the MongoDB user with the server timestamp, request IP, user agent, and notice version, plus a separate `consent_accepted` activity event. Returning users with saved consent resume directly at the DigiLocker stage.
 
 Every protected application route passes through the server KYC guard. Until `kycStatus` is `verified`, the client shows mandatory onboarding and the API returns `KYC_REQUIRED` for gated routes.
 

@@ -8,6 +8,7 @@ export interface AuthUser {
   kycStatus: KycStatus
   avatarUrl: string | null
   authProviders: Array<'password' | 'google'>
+  consent: { version: string; acceptedAt: string } | null
   createdAt: string
 }
 
@@ -115,5 +116,16 @@ export const authApi = {
   },
   logout(token: string) {
     return apiRequest<void>('/auth/logout', { method: 'POST' }, token)
+  },
+}
+
+export const CONSENT_VERSION = 'dpdp-en-IN-1.0-2026-08-18'
+
+export const onboardingApi = {
+  acceptConsent(token: string) {
+    return apiRequest<{ user: AuthUser }>('/onboarding/consent', {
+      method: 'POST',
+      body: JSON.stringify({ version: CONSENT_VERSION }),
+    }, token)
   },
 }

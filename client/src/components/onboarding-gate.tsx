@@ -22,17 +22,17 @@ export function OnboardingGate({ user, busy, onLogout }: OnboardingGateProps) {
           <span className="orbit orbit--one" /><span className="orbit orbit--two" />
           <Fingerprint />
         </div>
-        <p className="eyebrow">Welcome, {user.displayName}</p>
-        <h1 id="onboarding-title">Prove it’s really you.</h1>
-        <p className="onboarding-lede">Your account is secured. Complete identity verification before accessing any Destiny vault, property, or beneficiary.</p>
+        <p className="eyebrow">Consent recorded</p>
+        <h1 id="onboarding-title">Continue with DigiLocker.</h1>
+        <p className="onboarding-lede">Welcome, {user.displayName}. Your privacy choice is saved. DigiLocker is the next step for verifying your official identity.</p>
 
         <div className="onboarding-steps">
           <div className="onboarding-step onboarding-step--done">
-            <span><Check /></span><div><strong>Account secured</strong><small>Email verified and session protected</small></div>
+            <span><Check /></span><div><strong>Account and consent secured</strong><small>Email verified and DPDP consent recorded</small></div>
           </div>
           <div className="onboarding-line" />
           <div className="onboarding-step onboarding-step--active">
-            <span><ShieldCheck /></span><div><strong>Identity verification</strong><small>DigiLocker and PAN verification</small></div>
+            <span><ShieldCheck /></span><div><strong>DigiLocker verification</strong><small>Official identity and masked Aadhaar details</small></div>
           </div>
           <div className="onboarding-line onboarding-line--muted" />
           <div className="onboarding-step">
@@ -41,9 +41,9 @@ export function OnboardingGate({ user, busy, onLogout }: OnboardingGateProps) {
         </div>
 
         <Button variant="destiny" size="lg" className="auth-submit" disabled>
-          Begin identity verification
+          Continue to DigiLocker
         </Button>
-        <p className="next-step-note">KYC connection is the next build step.</p>
+        <p className="next-step-note">DigiLocker connection is the next build step.</p>
       </section>
     </main>
   )

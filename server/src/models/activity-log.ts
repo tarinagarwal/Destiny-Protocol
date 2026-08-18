@@ -6,6 +6,7 @@ export const activityActions = [
   'login_password',
   'login_google',
   'otp_resent',
+  'consent_accepted',
   'logout',
 ] as const
 
