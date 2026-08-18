@@ -45,7 +45,42 @@
   --color-ring: var(--ring);
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  scrollbar-color: #b77b35 #0b0c0c;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: .68rem;
+  height: .68rem;
+}
+
+*::-webkit-scrollbar-track {
+  border: 1px solid rgb(255 255 255 / 3%);
+  background: #0b0c0c;
+}
+
+*::-webkit-scrollbar-thumb {
+  min-height: 3rem;
+  border: 3px solid #0b0c0c;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e2b665, #986027);
+  background-clip: padding-box;
+  box-shadow: 0 0 12px rgb(221 166 84 / 18%);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #f1cd82, #bd7d34);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(180deg, #dca953, #87501f);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner { background: #0b0c0c; }
 
 html, body, #root {
   min-width: 320px;
