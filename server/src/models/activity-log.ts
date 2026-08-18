@@ -10,6 +10,8 @@ export const activityActions = [
   'digilocker_started',
   'digilocker_failed',
   'identity_verified',
+  'pan_verified',
+  'pan_verification_failed',
   'logout',
 ] as const
 

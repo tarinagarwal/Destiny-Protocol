@@ -8,6 +8,7 @@ import { ConsentScreen } from '@/components/consent-screen'
 import { DestinyMark } from '@/components/destiny-mark'
 import { OnboardingGate } from '@/components/onboarding-gate'
 import { OtpScreen } from '@/components/otp-screen'
+import { PanVerificationScreen } from '@/components/pan-verification-screen'
 import { VerifiedScreen } from '@/components/verified-screen'
 import { WelcomeScreen } from '@/components/welcome-screen'
 import { Button } from '@/components/ui/button'
@@ -21,7 +22,7 @@ import {
   type DownloadProgress,
 } from '@/services/appUpdater'
 
-type Screen = 'booting' | 'auth' | 'otp' | 'welcome' | 'consent' | 'digilocker' | 'verified' | 'app'
+type Screen = 'booting' | 'auth' | 'otp' | 'welcome' | 'consent' | 'digilocker' | 'verified' | 'pan' | 'app'
 type UpdatePhase = 'available' | 'downloading' | 'permission' | 'installing' | 'error'
 
 function messageFrom(error: unknown) {
@@ -30,7 +31,8 @@ function messageFrom(error: unknown) {
 }
 
 function screenForUser(user: AuthUser): Screen {
-  if (user.kycStatus === 'verified') return 'app'
+  if (user.kycStatus === 'verified' && user.panStatus === 'verified') return 'app'
+  if (user.verifiedIdentity) return 'pan'
   return user.consent ? 'digilocker' : 'welcome'
 }
 
@@ -233,6 +235,21 @@ function App() {
     }
   }, [sessionToken])
 
+  const handlePanVerify = async (pan: string) => {
+    if (!sessionToken) return
+    setBusy(true)
+    setAuthError('')
+    try {
+      const result = await onboardingApi.verifyPan(sessionToken, pan)
+      setUser(result.user)
+      setScreen('app')
+    } catch (error) {
+      setAuthError(messageFrom(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const changePhase = useCallback((phase: UpdatePhase) => {
     phaseRef.current = phase
     setUpdatePhase(phase)
@@ -324,7 +341,9 @@ function App() {
   } else if (screen === 'digilocker' && user) {
     content = <OnboardingGate user={user} busy={busy} error={authError} onStart={handleDigiLockerStart} onCheck={handleDigiLockerCheck} onLogout={handleLogout} />
   } else if (screen === 'verified' && user?.verifiedIdentity) {
-    content = <VerifiedScreen identity={user.verifiedIdentity} onContinue={() => setScreen('app')} />
+    content = <VerifiedScreen identity={user.verifiedIdentity} onContinue={() => setScreen('pan')} />
+  } else if (screen === 'pan' && user?.verifiedIdentity) {
+    content = <PanVerificationScreen identity={user.verifiedIdentity} busy={busy} error={authError} onVerify={handlePanVerify} onLogout={handleLogout} />
   } else if (screen === 'app' && user) {
     content = (
       <main className="unlocked-page">

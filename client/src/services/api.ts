@@ -8,6 +8,17 @@ export interface VerifiedIdentity {
   verifiedAt: string
 }
 
+export type PanStatus = 'pending' | 'verified' | 'rejected'
+
+export interface PanVerification {
+  maskedPan: string
+  category: string
+  nameMatch: boolean
+  dateOfBirthMatch: boolean
+  aadhaarSeedingStatus: string
+  verifiedAt: string
+}
+
 export interface AuthUser {
   id: string
   email: string
@@ -18,6 +29,8 @@ export interface AuthUser {
   authProviders: Array<'password' | 'google'>
   consent: { version: string; acceptedAt: string } | null
   verifiedIdentity: VerifiedIdentity | null
+  panStatus: PanStatus
+  panVerification: PanVerification | null
   createdAt: string
 }
 
@@ -150,5 +163,11 @@ export const onboardingApi = {
       retryable?: boolean
       user: AuthUser
     }>('/onboarding/digilocker/status', {}, token)
+  },
+  verifyPan(token: string, pan: string) {
+    return apiRequest<{ status: 'verified'; user: AuthUser }>('/onboarding/pan/verify', {
+      method: 'POST',
+      body: JSON.stringify({ pan, consent: true }),
+    }, token)
   },
 }

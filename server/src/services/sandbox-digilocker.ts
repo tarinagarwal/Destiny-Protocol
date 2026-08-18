@@ -1,6 +1,6 @@
 import { env, sandboxApiKey, sandboxApiSecret } from '../config/env.js'
 
-interface SandboxEnvelope<T> {
+export interface SandboxEnvelope<T> {
   code: number
   data: T
   transaction_id?: string
@@ -80,7 +80,7 @@ async function accessToken() {
   return cachedAccessToken.value
 }
 
-async function sandboxRequest<T>(path: string, init: RequestInit = {}) {
+export async function sandboxRequest<T>(path: string, init: RequestInit = {}) {
   const { apiKey } = credentials()
   const token = await accessToken()
   let response: Response

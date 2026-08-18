@@ -11,10 +11,17 @@ import {
   getDigiLockerSessionStatus,
   initiateDigiLockerSession,
 } from '../services/sandbox-digilocker.js'
+import { verifyPanDetails } from '../services/sandbox-pan.js'
 
 export const CURRENT_CONSENT_VERSION = 'dpdp-en-IN-1.0-2026-08-18'
 export const onboardingRouter = Router()
 const digilockerStartLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+})
+const panVerificationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   standardHeaders: 'draft-8',
@@ -146,7 +153,7 @@ onboardingRouter.get('/digilocker/status', async (request, response) => {
       { _id: user._id, kycStatus: { $ne: 'verified' } },
       {
         $set: {
-          kycStatus: 'verified',
+          kycStatus: 'in_progress',
           verifiedIdentity: {
             ...identity,
             provider: 'sandbox_digilocker',
@@ -170,6 +177,78 @@ onboardingRouter.get('/digilocker/status', async (request, response) => {
   } catch (error) {
     if (error instanceof DigiLockerProviderError) {
       response.status(502).json({ error: error.message, code: 'DIGILOCKER_CHECK_FAILED' })
+      return
+    }
+    throw error
+  }
+})
+
+onboardingRouter.post('/pan/verify', panVerificationLimiter, async (request, response) => {
+  const { pan, consent } = z.object({
+    pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN'),
+    consent: z.literal(true, 'PAN verification consent is required'),
+  }).parse(request.body)
+  const user = request.authUser!
+
+  if (!user.verifiedIdentity) {
+    response.status(403).json({ error: 'Complete DigiLocker verification before PAN verification', code: 'IDENTITY_REQUIRED' })
+    return
+  }
+  if (user.panStatus === 'verified' && user.panVerification) {
+    response.json({ status: 'verified', user: toPublicUser(user) })
+    return
+  }
+
+  try {
+    const result = await verifyPanDetails({
+      pan,
+      legalName: user.verifiedIdentity.legalName,
+      dateOfBirth: user.verifiedIdentity.dateOfBirth,
+    })
+    const accepted = result.status === 'valid'
+      && result.category === 'individual'
+      && result.nameMatch
+      && result.dateOfBirthMatch
+
+    if (!accepted) {
+      user.panStatus = 'rejected'
+      user.kycStatus = 'in_progress'
+      await user.save()
+      await recordActivity(user._id.toString(), 'pan_verification_failed', 'PAN verification did not match verified identity', {
+        status: result.status,
+        category: result.category,
+        nameMatch: result.nameMatch,
+        dateOfBirthMatch: result.dateOfBirthMatch,
+      })
+      response.status(422).json({
+        error: 'PAN could not be matched to your verified name and date of birth',
+        code: 'PAN_MISMATCH',
+        match: { name: result.nameMatch, dateOfBirth: result.dateOfBirthMatch },
+      })
+      return
+    }
+
+    const verifiedAt = new Date()
+    user.panStatus = 'verified'
+    user.kycStatus = 'verified'
+    user.panVerification = {
+      maskedPan: `${pan.slice(0, 5)}••••${pan.slice(-1)}`,
+      category: result.category,
+      nameMatch: result.nameMatch,
+      dateOfBirthMatch: result.dateOfBirthMatch,
+      aadhaarSeedingStatus: result.aadhaarSeedingStatus,
+      transactionId: result.transactionId,
+      verifiedAt,
+    }
+    await user.save()
+    await recordActivity(user._id.toString(), 'pan_verified', 'PAN verified against official records', {
+      verifiedAt: verifiedAt.toISOString(),
+      aadhaarSeedingStatus: result.aadhaarSeedingStatus,
+    })
+    response.json({ status: 'verified', user: toPublicUser(user) })
+  } catch (error) {
+    if (error instanceof DigiLockerProviderError) {
+      response.status(503).json({ error: error.message, code: 'PAN_PROVIDER_UNAVAILABLE' })
       return
     }
     throw error

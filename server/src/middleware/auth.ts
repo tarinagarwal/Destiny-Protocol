@@ -33,11 +33,12 @@ export function requireKyc(request: Request, response: Response, next: NextFunct
     return
   }
 
-  if (request.authUser.kycStatus !== 'verified') {
+  if (request.authUser.kycStatus !== 'verified' || request.authUser.panStatus !== 'verified') {
     response.status(403).json({
       error: 'Complete identity verification to access Destiny Protocol',
       code: 'KYC_REQUIRED',
       kycStatus: request.authUser.kycStatus,
+      panStatus: request.authUser.panStatus,
     })
     return
   }

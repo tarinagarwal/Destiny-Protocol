@@ -3,6 +3,8 @@ import { Schema, model, type HydratedDocument } from 'mongoose'
 export const kycStatuses = ['pending', 'in_progress', 'verified', 'rejected'] as const
 export type KycStatus = (typeof kycStatuses)[number]
 export type AuthProvider = 'password' | 'google'
+export const panStatuses = ['pending', 'verified', 'rejected'] as const
+export type PanStatus = (typeof panStatuses)[number]
 
 export interface ConsentEvidence {
   version: string
@@ -29,6 +31,16 @@ export interface VerifiedIdentity {
   verifiedAt: Date
 }
 
+export interface PanVerificationEvidence {
+  maskedPan: string
+  category: string
+  nameMatch: boolean
+  dateOfBirthMatch: boolean
+  aadhaarSeedingStatus: string
+  transactionId: string | null
+  verifiedAt: Date
+}
+
 export interface UserRecord {
   email: string
   displayName: string
@@ -41,6 +53,8 @@ export interface UserRecord {
   consent: ConsentEvidence | null
   digilockerSession: DigiLockerSessionEvidence | null
   verifiedIdentity: VerifiedIdentity | null
+  panStatus: PanStatus
+  panVerification: PanVerificationEvidence | null
   createdAt: Date
   updatedAt: Date
 }
@@ -81,6 +95,19 @@ const verifiedIdentitySchema = new Schema<VerifiedIdentity>(
   { _id: false, versionKey: false },
 )
 
+const panVerificationSchema = new Schema<PanVerificationEvidence>(
+  {
+    maskedPan: { type: String, required: true, maxlength: 10 },
+    category: { type: String, required: true, maxlength: 40 },
+    nameMatch: { type: Boolean, required: true },
+    dateOfBirthMatch: { type: Boolean, required: true },
+    aadhaarSeedingStatus: { type: String, required: true, maxlength: 20 },
+    transactionId: { type: String, default: null, maxlength: 100 },
+    verifiedAt: { type: Date, required: true },
+  },
+  { _id: false, versionKey: false },
+)
+
 const userSchema = new Schema<UserRecord>(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
@@ -98,6 +125,8 @@ const userSchema = new Schema<UserRecord>(
     consent: { type: consentEvidenceSchema, default: null },
     digilockerSession: { type: digilockerSessionSchema, default: null },
     verifiedIdentity: { type: verifiedIdentitySchema, default: null },
+    panStatus: { type: String, enum: panStatuses, required: true, default: 'pending' },
+    panVerification: { type: panVerificationSchema, default: null },
   },
   { timestamps: true, versionKey: false },
 )
@@ -126,6 +155,17 @@ export function toPublicUser(user: UserDocument) {
           address: user.verifiedIdentity.address,
           aadhaarLast4: user.verifiedIdentity.aadhaarLast4,
           verifiedAt: user.verifiedIdentity.verifiedAt.toISOString(),
+        }
+      : null,
+    panStatus: user.panStatus ?? 'pending',
+    panVerification: user.panVerification
+      ? {
+          maskedPan: user.panVerification.maskedPan,
+          category: user.panVerification.category,
+          nameMatch: user.panVerification.nameMatch,
+          dateOfBirthMatch: user.panVerification.dateOfBirthMatch,
+          aadhaarSeedingStatus: user.panVerification.aadhaarSeedingStatus,
+          verifiedAt: user.panVerification.verifiedAt.toISOString(),
         }
       : null,
     createdAt: user.createdAt.toISOString(),
